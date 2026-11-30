@@ -23,8 +23,8 @@ enum class AppDestination(
     ),
     JOURNAL(
         route = "journal",
-        title = "Journal notes",
-        label = "Journal notes",
+        title = "Journal entries",
+        label = "Journal",
         icon = Icons.Default.Book,
     ),
     MAP(

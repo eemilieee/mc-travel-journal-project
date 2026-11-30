@@ -1,6 +1,6 @@
 // State holder for the Journal feature that survives Activity configuration changes.
-// SavedStateHandle also restores small workflow values after system process recreation.
-// Prototype notes remain in memory and still require a future persistence layer.
+// It temporarily owns prototype entries until a later milestone introduces data injection.
+// SavedStateHandle restores only small workflow values after process recreation.
 package ro.pub.cs.systems.traveljournal.ui.journal
 
 import androidx.lifecycle.SavedStateHandle
@@ -9,10 +9,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import ro.pub.cs.systems.traveljournal.model.JournalNote
+import ro.pub.cs.systems.traveljournal.model.JournalEntry
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import java.util.UUID
 
 private const val DEFAULT_JOURNAL_DATE = "2025-10-15"
+private const val DEFAULT_JOURNAL_TIME = "12:00"
+private const val MAX_TITLE_LENGTH = 100
+private const val MAX_CONTENT_LENGTH = 4_000
+private const val MAX_LOCATION_LENGTH = 200
 private const val SELECTED_DATE_KEY = "selected_date"
 private const val EDITOR_OPEN_KEY = "editor_open"
 private const val EDITOR_DATE_KEY = "editor_date"
@@ -20,12 +26,13 @@ private const val EDITOR_TITLE_KEY = "editor_title"
 private const val EDITOR_CONTENT_KEY = "editor_content"
 private const val EDITOR_LOCATION_KEY = "editor_location"
 private const val EDITOR_TIME_KEY = "editor_time"
+private val TIME_PATTERN = Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
 
-// Keeps journal data and state changes outside Compose while exposing only read-only state.
+// Converts Journal actions into immutable UI state and manages temporary entry data.
 class JournalViewModel(
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private var allNotes: List<JournalNote> = initialNotes()
+    private var allEntries: List<JournalEntry> = initialEntries()
 
     private val initialSelectedDate = restoredSelectedDate()
     private val _uiState = MutableStateFlow(
@@ -47,32 +54,36 @@ class JournalViewModel(
             is JournalAction.SelectDate -> selectDate(action.date)
             JournalAction.OpenEditor -> openEditor()
             JournalAction.DismissEditor -> dismissEditor()
-            is JournalAction.ChangeEditorDate -> updateEditor { copy(date = action.date) }
+            is JournalAction.ChangeEditorDate -> updateEditor {
+                copy(date = action.date.take(10), dateError = null)
+            }
             is JournalAction.ChangeTitle -> updateEditor {
-                copy(title = action.title, titleError = null)
+                copy(title = action.title.take(MAX_TITLE_LENGTH), titleError = null)
             }
             is JournalAction.ChangeContent -> updateEditor {
-                copy(content = action.content, contentError = null)
+                copy(content = action.content.take(MAX_CONTENT_LENGTH), contentError = null)
             }
-            is JournalAction.ChangeLocation -> updateEditor { copy(location = action.location) }
-            is JournalAction.ChangeTime -> updateEditor { copy(time = action.time) }
-            JournalAction.SaveNote -> saveNote()
+            is JournalAction.ChangeLocation -> updateEditor {
+                copy(location = action.location.take(MAX_LOCATION_LENGTH))
+            }
+            is JournalAction.ChangeTime -> updateEditor {
+                copy(time = action.time.take(5), timeError = null)
+            }
+            JournalAction.SaveEntry -> saveEntry()
         }
 
         saveRestorableState(_uiState.value)
     }
 
-    // Changes the selected date and emits only the notes belonging to that date.
     private fun selectDate(date: String) {
         _uiState.update { currentState ->
             currentState.copy(
                 selectedDate = date,
-                notesForSelectedDate = notesFor(date),
+                entriesForSelectedDate = entriesFor(date),
             )
         }
     }
 
-    // Opens a fresh editor pre-filled with the currently selected date.
     private fun openEditor() {
         _uiState.update { currentState ->
             currentState.copy(
@@ -81,12 +92,10 @@ class JournalViewModel(
         }
     }
 
-    // Closes the editor and discards its unfinished values.
     private fun dismissEditor() {
         _uiState.update { currentState -> currentState.copy(editor = null) }
     }
 
-    // Applies one immutable change to the editor when it is open.
     private fun updateEditor(transform: JournalEditorUiState.() -> JournalEditorUiState) {
         _uiState.update { currentState ->
             val currentEditor = currentState.editor ?: return@update currentState
@@ -94,16 +103,20 @@ class JournalViewModel(
         }
     }
 
-    // Validates the editor, adds a new note, and emits the refreshed journal state.
-    private fun saveNote() {
+    // Validates input and adds a new temporary in-memory entry.
+    private fun saveEntry() {
         val editor = _uiState.value.editor ?: return
+        val dateError = validateDate(editor.date)
+        val timeError = validateTime(editor.time)
         val titleError = if (editor.title.isBlank()) "Title is required" else null
         val contentError = if (editor.content.isBlank()) "Content is required" else null
 
-        if (titleError != null || contentError != null) {
+        if (dateError != null || timeError != null || titleError != null || contentError != null) {
             _uiState.update { currentState ->
                 currentState.copy(
                     editor = editor.copy(
+                        dateError = dateError,
+                        timeError = timeError,
                         titleError = titleError,
                         contentError = contentError,
                     ),
@@ -112,7 +125,7 @@ class JournalViewModel(
             return
         }
 
-        val newNote = JournalNote(
+        val newEntry = JournalEntry(
             id = UUID.randomUUID().toString(),
             date = editor.date,
             title = editor.title,
@@ -120,30 +133,28 @@ class JournalViewModel(
             location = editor.location,
             time = editor.time,
         )
-        allNotes = allNotes + newNote
-        _uiState.value = createUiState(selectedDate = newNote.date)
+        allEntries = allEntries + newEntry
+        _uiState.value = createUiState(selectedDate = newEntry.date)
     }
 
-    // Builds the complete render state from the ViewModel's current note collection.
     private fun createUiState(
         selectedDate: String,
         editor: JournalEditorUiState? = null,
     ): JournalUiState = JournalUiState(
         availableDates = availableDates(),
         selectedDate = selectedDate,
-        notesForSelectedDate = notesFor(selectedDate),
+        entriesForSelectedDate = entriesFor(selectedDate),
         editor = editor,
     )
 
-    // Restores a saved date only when that date still exists in the in-memory note list.
     private fun restoredSelectedDate(): String {
+        val availableDates = availableDates()
         val savedDate: String? = savedStateHandle[SELECTED_DATE_KEY]
-        return savedDate?.takeIf { it in availableDates() }
-            ?: availableDates().firstOrNull()
+        return savedDate?.takeIf { it in availableDates }
+            ?: availableDates.firstOrNull()
             ?: DEFAULT_JOURNAL_DATE
     }
 
-    // Rebuilds the unfinished editor from individual small values saved by Android.
     private fun restoredEditor(selectedDate: String): JournalEditorUiState? {
         val wasEditorOpen: Boolean = savedStateHandle[EDITOR_OPEN_KEY] ?: false
         if (!wasEditorOpen) return null
@@ -153,11 +164,10 @@ class JournalViewModel(
             title = savedStateHandle[EDITOR_TITLE_KEY] ?: "",
             content = savedStateHandle[EDITOR_CONTENT_KEY] ?: "",
             location = savedStateHandle[EDITOR_LOCATION_KEY] ?: "",
-            time = savedStateHandle[EDITOR_TIME_KEY] ?: "12:00 AM",
+            time = savedStateHandle[EDITOR_TIME_KEY] ?: DEFAULT_JOURNAL_TIME,
         )
     }
 
-    // Copies only small workflow values into SavedStateHandle, never the journal collection.
     private fun saveRestorableState(state: JournalUiState) {
         val editor = state.editor
         savedStateHandle[SELECTED_DATE_KEY] = state.selectedDate
@@ -169,20 +179,37 @@ class JournalViewModel(
         savedStateHandle[EDITOR_TIME_KEY] = editor?.time
     }
 
-    private fun availableDates(): List<String> = allNotes
-        .map(JournalNote::date)
+    private fun validateDate(date: String): String? {
+        if (date.isBlank()) return "Date is required"
+        return try {
+            LocalDate.parse(date)
+            null
+        } catch (_: DateTimeParseException) {
+            "Use YYYY-MM-DD"
+        }
+    }
+
+    private fun validateTime(time: String): String? = when {
+        time.isBlank() -> "Time is required"
+        !TIME_PATTERN.matches(time) -> "Use 24-hour HH:mm"
+        else -> null
+    }
+
+    private fun availableDates(): List<String> = allEntries
+        .map(JournalEntry::date)
         .distinct()
         .sorted()
 
-    private fun notesFor(date: String): List<JournalNote> = allNotes.filter { it.date == date }
+    private fun entriesFor(date: String): List<JournalEntry> =
+        allEntries.filter { it.date == date }
 
     private companion object {
-        // Supplies the temporary prototype notes until a repository owns application data.
-        fun initialNotes(): List<JournalNote> = listOf(
-            JournalNote("1", "2025-10-15", "Visiting Kinkaku-ji", "The Golden Pavilion looked stunning in the morning light. Lots of tourists but totally worth it.", "Kyoto, Japan", "09:30 AM"),
-            JournalNote("2", "2025-10-15", "Arashiyama Bamboo Grove", "Walked through the towering bamboo stalks. Peaceful morning stroll.", "Kyoto, Japan", "03:15 PM"),
-            JournalNote("3", "2025-06-10", "Colosseum tour", "Stepping back in time to ancient Rome. The scale is breathtaking.", "Rome, Italy", "10:00 AM"),
-            JournalNote("4", "2024-08-20", "Oia sunset", "Watched the world-famous Santorini sunset from the castle ruins.", "Santorini, Greece", "07:45 PM"),
+        // Supplies temporary prototype entries until data injection is added later.
+        fun initialEntries(): List<JournalEntry> = listOf(
+            JournalEntry("1", "2025-10-15", "Visiting Kinkaku-ji", "The Golden Pavilion looked stunning in the morning light. Lots of tourists but totally worth it.", "Kyoto, Japan", "09:30"),
+            JournalEntry("2", "2025-10-15", "Arashiyama Bamboo Grove", "Walked through the towering bamboo stalks. Peaceful morning stroll.", "Kyoto, Japan", "15:15"),
+            JournalEntry("3", "2025-06-10", "Colosseum tour", "Stepping back in time to ancient Rome. The scale is breathtaking.", "Rome, Italy", "10:00"),
+            JournalEntry("4", "2024-08-20", "Oia sunset", "Watched the world-famous Santorini sunset from the castle ruins.", "Santorini, Greece", "19:45"),
         )
     }
 }

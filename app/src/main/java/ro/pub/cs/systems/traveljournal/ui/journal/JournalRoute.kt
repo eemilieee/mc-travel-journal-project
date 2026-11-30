@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-// Owns ViewModel access so JournalNotesScreen depends only on plain state and callbacks.
+// Owns ViewModel creation so JournalScreen depends only on plain state and callbacks.
 @Composable
 fun JournalRoute(
     modifier: Modifier = Modifier,
@@ -16,7 +16,7 @@ fun JournalRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    JournalNotesScreen(
+    JournalScreen(
         uiState = uiState,
         onAction = viewModel::onAction,
         modifier = modifier,

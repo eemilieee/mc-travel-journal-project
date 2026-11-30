@@ -20,5 +20,5 @@ sealed interface JournalAction {
 
     data class ChangeTime(val time: String) : JournalAction
 
-    data object SaveNote : JournalAction
+    data object SaveEntry : JournalAction
 }

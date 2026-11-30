@@ -1,4 +1,4 @@
-// Stateless Compose UI for selecting a travel date, reading notes, and editing a note.
+// Stateless Compose UI for selecting a travel date, reading entries, and editing an entry.
 // It renders JournalUiState and reports every interaction through JournalAction.
 package ro.pub.cs.systems.traveljournal.ui.journal
 
@@ -32,12 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import ro.pub.cs.systems.traveljournal.model.JournalNote
+import ro.pub.cs.systems.traveljournal.model.JournalEntry
+import ro.pub.cs.systems.traveljournal.ui.theme.TravelJournalTheme
 
 @Composable
 // Renders journal state and sends user actions upward without changing state directly.
-fun JournalNotesScreen(
+fun JournalScreen(
     uiState: JournalUiState,
     onAction: (JournalAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -70,18 +72,18 @@ fun JournalNotesScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Notes for ${uiState.selectedDate}",
+                text = "Entries for ${uiState.selectedDate}",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Button(onClick = { onAction(JournalAction.OpenEditor) }) {
-                Icon(Icons.Default.Add, contentDescription = "Add note")
+                Icon(Icons.Default.Add, contentDescription = "Add entry")
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add note")
+                Text("Add entry")
             }
         }
 
-        if (uiState.notesForSelectedDate.isEmpty()) {
+        if (uiState.entriesForSelectedDate.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -89,7 +91,7 @@ fun JournalNotesScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No notes recorded for this date.",
+                    text = "No entries recorded for this date.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -99,15 +101,15 @@ fun JournalNotesScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(uiState.notesForSelectedDate) { note ->
-                    NoteCard(note = note)
+                items(uiState.entriesForSelectedDate) { entry ->
+                    EntryCard(entry = entry)
                 }
             }
         }
     }
 
     uiState.editor?.let { editor ->
-        AddNoteDialog(
+        AddEntryDialog(
             editor = editor,
             onAction = onAction,
         )
@@ -115,8 +117,8 @@ fun JournalNotesScreen(
 }
 
 @Composable
-// Displays one journal note with its time, location, and written content.
-private fun NoteCard(note: JournalNote) {
+// Displays one journal entry with its time, location, and written content.
+private fun EntryCard(entry: JournalEntry) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -133,12 +135,12 @@ private fun NoteCard(note: JournalNote) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = note.title,
+                    text = entry.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = note.time,
+                    text = entry.time,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -152,13 +154,13 @@ private fun NoteCard(note: JournalNote) {
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = note.location,
+                    text = entry.location,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
             Text(
-                text = note.content,
+                text = entry.content,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -168,13 +170,13 @@ private fun NoteCard(note: JournalNote) {
 
 @Composable
 // Renders the editor state and reports field changes, save, or dismissal as actions.
-private fun AddNoteDialog(
+private fun AddEntryDialog(
     editor: JournalEditorUiState,
     onAction: (JournalAction) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = { onAction(JournalAction.DismissEditor) },
-        title = { Text("Create a new journal note") },
+        title = { Text("Create a new journal entry") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -182,6 +184,10 @@ private fun AddNoteDialog(
                     onValueChange = { onAction(JournalAction.ChangeEditorDate(it)) },
                     label = { Text("Date (YYYY-MM-DD)") },
                     modifier = Modifier.fillMaxWidth(),
+                    isError = editor.dateError != null,
+                    supportingText = editor.dateError?.let { error ->
+                        { Text(error) }
+                    },
                 )
                 OutlinedTextField(
                     value = editor.title,
@@ -202,13 +208,17 @@ private fun AddNoteDialog(
                 OutlinedTextField(
                     value = editor.time,
                     onValueChange = { onAction(JournalAction.ChangeTime(it)) },
-                    label = { Text("Time") },
+                    label = { Text("Time (HH:mm)") },
                     modifier = Modifier.fillMaxWidth(),
+                    isError = editor.timeError != null,
+                    supportingText = editor.timeError?.let { error ->
+                        { Text(error) }
+                    },
                 )
                 OutlinedTextField(
                     value = editor.content,
                     onValueChange = { onAction(JournalAction.ChangeContent(it)) },
-                    label = { Text("Note content") },
+                    label = { Text("Entry content") },
                     modifier = Modifier.fillMaxWidth(),
                     isError = editor.contentError != null,
                     supportingText = editor.contentError?.let { error ->
@@ -219,7 +229,7 @@ private fun AddNoteDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onAction(JournalAction.SaveNote) },
+                onClick = { onAction(JournalAction.SaveEntry) },
             ) {
                 Text("Save")
             }
@@ -230,4 +240,29 @@ private fun AddNoteDialog(
             }
         },
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+// Previews the stateless Journal screen with sample state and a no-op action sink.
+private fun JournalScreenPreview() {
+    TravelJournalTheme {
+        JournalScreen(
+            uiState = JournalUiState(
+                availableDates = listOf("2025-06-10"),
+                selectedDate = "2025-06-10",
+                entriesForSelectedDate = listOf(
+                    JournalEntry(
+                        id = "preview",
+                        date = "2025-06-10",
+                        title = "Colosseum tour",
+                        content = "A preview journal entry.",
+                        location = "Rome, Italy",
+                        time = "10:00",
+                    ),
+                ),
+            ),
+            onAction = {},
+        )
+    }
 }

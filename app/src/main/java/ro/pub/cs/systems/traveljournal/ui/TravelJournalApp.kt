@@ -16,13 +16,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import ro.pub.cs.systems.traveljournal.navigation.AppDestination
 import ro.pub.cs.systems.traveljournal.navigation.TravelJournalNavHost
-import ro.pub.cs.systems.traveljournal.ui.theme.TravelJournalTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,11 +80,3 @@ fun TravelJournalApp() {
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-// Provides an Android Studio preview of the complete application shell.
-private fun TravelJournalAppPreview() {
-    TravelJournalTheme {
-        TravelJournalApp()
-    }
-}

@@ -37,9 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import ro.pub.cs.systems.traveljournal.model.TravelSummary
 import ro.pub.cs.systems.traveljournal.model.Trip
+import ro.pub.cs.systems.traveljournal.ui.theme.TravelJournalTheme
 import java.util.Calendar
 
 // Groups the three values that change together for the time-based greeting card.
@@ -348,5 +350,28 @@ private fun TripCard(trip: Trip) {
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+// Previews the stateless Home screen without creating a ViewModel or navigation owner.
+private fun HomeScreenPreview() {
+    TravelJournalTheme {
+        HomeScreen(
+            uiState = HomeUiState(
+                travelSummary = TravelSummary(
+                    totalTrips = 1,
+                    totalCountries = 1,
+                    totalPhotos = 12,
+                    totalVideos = 2,
+                    mostVisitedCountries = listOf("Italy"),
+                    topPlaces = listOf("Rome"),
+                    recentTrips = listOf(
+                        Trip("preview", "Roman holiday", "Rome", "Italy", "Jun 2025", 12, 2, "A short preview journey."),
+                    ),
+                ),
+            ),
+        )
     }
 }
