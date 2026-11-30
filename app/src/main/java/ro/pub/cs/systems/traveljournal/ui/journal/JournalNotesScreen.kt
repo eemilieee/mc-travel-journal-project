@@ -1,5 +1,5 @@
-// Compose UI for selecting a travel date, reading notes, and creating a new note.
-// Its temporary local state will move into JournalViewModel during the UDF steps.
+// Stateless Compose UI for selecting a travel date, reading notes, and editing a note.
+// It renders JournalUiState and reports every interaction through JournalAction.
 package ro.pub.cs.systems.traveljournal.ui.journal
 
 import androidx.compose.foundation.layout.Arrangement
@@ -29,10 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,19 +36,12 @@ import androidx.compose.ui.unit.dp
 import ro.pub.cs.systems.traveljournal.model.JournalNote
 
 @Composable
-// Renders the journal list and coordinates the add-note dialog for the selected date.
+// Renders journal state and sends user actions upward without changing state directly.
 fun JournalNotesScreen(
-    notes: List<JournalNote>,
-    onAddNote: (JournalNote) -> Unit,
+    uiState: JournalUiState,
+    onAction: (JournalAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val availableDates = remember(notes) { notes.map { it.date }.distinct().sorted() }
-    var selectedDate by remember {
-        mutableStateOf(availableDates.firstOrNull() ?: "2025-10-15")
-    }
-    var showAddDialog by remember { mutableStateOf(false) }
-    val filteredNotes = notes.filter { it.date == selectedDate }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -66,10 +55,10 @@ fun JournalNotesScreen(
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(availableDates) { date ->
+            items(uiState.availableDates) { date ->
                 FilterChip(
-                    selected = date == selectedDate,
-                    onClick = { selectedDate = date },
+                    selected = date == uiState.selectedDate,
+                    onClick = { onAction(JournalAction.SelectDate(date)) },
                     label = { Text(date) },
                 )
             }
@@ -81,18 +70,18 @@ fun JournalNotesScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Notes for $selectedDate",
+                text = "Notes for ${uiState.selectedDate}",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            Button(onClick = { showAddDialog = true }) {
+            Button(onClick = { onAction(JournalAction.OpenEditor) }) {
                 Icon(Icons.Default.Add, contentDescription = "Add note")
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Add note")
             }
         }
 
-        if (filteredNotes.isEmpty()) {
+        if (uiState.notesForSelectedDate.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -110,21 +99,17 @@ fun JournalNotesScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(filteredNotes) { note ->
+                items(uiState.notesForSelectedDate) { note ->
                     NoteCard(note = note)
                 }
             }
         }
     }
 
-    if (showAddDialog) {
+    uiState.editor?.let { editor ->
         AddNoteDialog(
-            defaultDate = selectedDate,
-            onDismiss = { showAddDialog = false },
-            onSave = { newNote ->
-                onAddNote(newNote)
-                showAddDialog = false
-            },
+            editor = editor,
+            onAction = onAction,
         )
     }
 }
@@ -182,77 +167,65 @@ private fun NoteCard(note: JournalNote) {
 }
 
 @Composable
-// Collects the fields required to create a note and returns the finished model on save.
+// Renders the editor state and reports field changes, save, or dismissal as actions.
 private fun AddNoteDialog(
-    defaultDate: String,
-    onDismiss: () -> Unit,
-    onSave: (JournalNote) -> Unit,
+    editor: JournalEditorUiState,
+    onAction: (JournalAction) -> Unit,
 ) {
-    var title by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var time by remember { mutableStateOf("12:00 AM") }
-    var date by remember { mutableStateOf(defaultDate) }
-
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onAction(JournalAction.DismissEditor) },
         title = { Text("Create a new journal note") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = date,
-                    onValueChange = { date = it },
+                    value = editor.date,
+                    onValueChange = { onAction(JournalAction.ChangeEditorDate(it)) },
                     label = { Text("Date (YYYY-MM-DD)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
+                    value = editor.title,
+                    onValueChange = { onAction(JournalAction.ChangeTitle(it)) },
                     label = { Text("Title") },
                     modifier = Modifier.fillMaxWidth(),
+                    isError = editor.titleError != null,
+                    supportingText = editor.titleError?.let { error ->
+                        { Text(error) }
+                    },
                 )
                 OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
+                    value = editor.location,
+                    onValueChange = { onAction(JournalAction.ChangeLocation(it)) },
                     label = { Text("Location") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = time,
-                    onValueChange = { time = it },
+                    value = editor.time,
+                    onValueChange = { onAction(JournalAction.ChangeTime(it)) },
                     label = { Text("Time") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
+                    value = editor.content,
+                    onValueChange = { onAction(JournalAction.ChangeContent(it)) },
                     label = { Text("Note content") },
                     modifier = Modifier.fillMaxWidth(),
+                    isError = editor.contentError != null,
+                    supportingText = editor.contentError?.let { error ->
+                        { Text(error) }
+                    },
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    if (title.isNotBlank() && content.isNotBlank()) {
-                        onSave(
-                            JournalNote(
-                                id = System.currentTimeMillis().toString(),
-                                date = date,
-                                title = title,
-                                content = content,
-                                location = location,
-                                time = time,
-                            ),
-                        )
-                    }
-                },
+                onClick = { onAction(JournalAction.SaveNote) },
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = { onAction(JournalAction.DismissEditor) }) {
                 Text("Cancel")
             }
         },

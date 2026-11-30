@@ -51,7 +51,9 @@ private data class GreetingInfo(
 
 @Composable
 // Renders the complete Home screen from the travel summary it receives.
-fun HomeScreen(travelSummary: TravelSummary, modifier: Modifier = Modifier) {
+fun HomeScreen(uiState: HomeUiState, modifier: Modifier = Modifier) {
+    val travelSummary = uiState.travelSummary
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
