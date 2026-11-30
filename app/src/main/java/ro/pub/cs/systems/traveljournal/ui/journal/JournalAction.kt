@@ -1,5 +1,5 @@
 // Defines every meaningful user action that the Journal UI can send upward.
-// A future JournalViewModel will handle these actions and produce a new JournalUiState.
+// JournalViewModel handles these actions and produces a new JournalUiState.
 package ro.pub.cs.systems.traveljournal.ui.journal
 
 // Keeps the UI-to-ViewModel communication explicit and limited to known journal actions.

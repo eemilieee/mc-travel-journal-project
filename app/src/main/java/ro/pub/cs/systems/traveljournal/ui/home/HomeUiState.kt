@@ -1,5 +1,5 @@
 // Immutable description of everything the Home screen needs to render.
-// A future HomeViewModel will expose this state instead of the UI receiving raw data directly.
+// HomeViewModel exposes this state instead of the UI receiving raw data directly.
 package ro.pub.cs.systems.traveljournal.ui.home
 
 import ro.pub.cs.systems.traveljournal.model.TravelSummary

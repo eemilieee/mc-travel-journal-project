@@ -50,7 +50,7 @@ private data class GreetingInfo(
 )
 
 @Composable
-// Renders the complete Home screen from the travel summary it receives.
+// Renders the complete Home screen from the immutable state it receives.
 fun HomeScreen(uiState: HomeUiState, modifier: Modifier = Modifier) {
     val travelSummary = uiState.travelSummary
 

@@ -1,5 +1,5 @@
 // Immutable descriptions of the Journal screen and its add-note editor.
-// A future JournalViewModel will replace these values rather than mutating UI-owned state.
+// JournalViewModel replaces these values rather than mutating UI-owned state.
 package ro.pub.cs.systems.traveljournal.ui.journal
 
 import ro.pub.cs.systems.traveljournal.model.JournalNote

@@ -1,13 +1,9 @@
-// Top-level Compose UI that connects the shared app bars to the three feature routes.
-// Feature state now comes from ViewModels; integer navigation remains temporary.
-// Navigation Compose will replace that final app-level state in a later step.
+// Top-level Compose UI that connects shared app bars to the Navigation Compose graph.
+// The current destination comes from the back stack rather than UI-owned tab state.
+// Feature state remains owned by each destination's ViewModel.
 package ro.pub.cs.systems.traveljournal.ui
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,33 +15,29 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import ro.pub.cs.systems.traveljournal.ui.home.HomeRoute
-import ro.pub.cs.systems.traveljournal.ui.journal.JournalRoute
-import ro.pub.cs.systems.traveljournal.ui.map.MapScreen
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import ro.pub.cs.systems.traveljournal.navigation.AppDestination
+import ro.pub.cs.systems.traveljournal.navigation.TravelJournalNavHost
 import ro.pub.cs.systems.traveljournal.ui.theme.TravelJournalTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-// Assembles the current app shell and chooses which feature screen is visible.
+// Assembles the app shell while Navigation Compose chooses the visible destination.
 fun TravelJournalApp() {
-    var selectedBottomTab by remember { mutableIntStateOf(0) }
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentNavDestination = navBackStackEntry?.destination
+    val currentAppDestination = AppDestination.fromRoute(currentNavDestination?.route)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        when (selectedBottomTab) {
-                            0 -> "Travel journal"
-                            1 -> "Journal notes"
-                            else -> "Travel map"
-                        },
-                    )
+                    Text(currentAppDestination.title)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -55,36 +47,38 @@ fun TravelJournalApp() {
         },
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
-                    label = { Text("Home") },
-                    selected = selectedBottomTab == 0,
-                    onClick = { selectedBottomTab = 0 },
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Book, contentDescription = "Journal") },
-                    label = { Text("Journal notes") },
-                    selected = selectedBottomTab == 1,
-                    onClick = { selectedBottomTab = 1 },
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Map, contentDescription = "Map") },
-                    label = { Text("Map") },
-                    selected = selectedBottomTab == 2,
-                    onClick = { selectedBottomTab = 2 },
-                )
+                AppDestination.entries.forEach { destination ->
+                    val isSelected = currentNavDestination
+                        ?.hierarchy
+                        ?.any { it.route == destination.route } == true
+
+                    NavigationBarItem(
+                        icon = {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = destination.label,
+                            )
+                        },
+                        label = { Text(destination.label) },
+                        selected = isSelected,
+                        onClick = {
+                            navController.navigate(destination.route) {
+                                popUpTo(AppDestination.HOME.route) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                    )
+                }
             }
         },
     ) { innerPadding ->
-        when (selectedBottomTab) {
-            0 -> HomeRoute(
-                modifier = Modifier.padding(innerPadding),
-            )
-            1 -> JournalRoute(
-                modifier = Modifier.padding(innerPadding),
-            )
-            2 -> MapScreen(modifier = Modifier.padding(innerPadding))
-        }
+        TravelJournalNavHost(
+            navController = navController,
+            modifier = Modifier.padding(innerPadding),
+        )
     }
 }
 
