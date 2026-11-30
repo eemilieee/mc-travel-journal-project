@@ -14,13 +14,12 @@
 ## The data
 
 - **What records does the app create or collect?** The app both creates and stores text and multimedia files in an organized and easy-to-follow manner
-- **Where does data come from?** User input and location, camera
-- **Where does data need to go?** The data is stored both locally and on a remote server for sync and backup
+- **Where does data come from?** User input (including manually entered locations), the camera, and GPS coordinates collected during a recording session
+- **Where does data need to go?** Journal entries and their associated data are stored primarily on the device. Backup copies are sent to a remote server when synchronization conditions are met
 
 ## Mobile-computing framing
 
-- **What must persist on the device:** Notes and associated multimedia files that have not yet been backed up
-- **What crosses the network:** The locally stored travel information goes to a server if it has not been backed up yet (when the connection allows it); if the user requests it, the local data can be synced with the one present within the server (in case of information loss on the device)
+- **What must persist on the device:** Journal entries and their associated data, including notes, locations, and multimedia files, whether or not they have already been backed up
+- **What crosses the network:** Backup copies of locally stored journal entries and their associated data. WorkManager handles synchronization in the background when an unmetered network, such as Wi-Fi, is available, while respecting Android's power-saving facilities
 - **What must still work with no signal:** The user can still create, view, and edit entries. They can enter a location manually and use already stored locations. GPS also does not inherently require a network connection, though obtaining a position may be slower or unavailable in some conditions. The app must handle that case gracefully
-- **Computations' placement:** The location computations are determined on demand, based on the current langitude and longitude. For a saved entry that has coordinates, calculate its straight-line geographic distance from the actual location (e.g., using Android's distance utilities or the Haversine formula).
-These calculations are small, do not need a server, and can work offline. We favor an on-demand location request instead of continuous tracking to limit battery use and unnecessary collection. The tradeoff is that location may be unavailable or stale, and manually entered coordinates may be inaccurate
+- **Computations' placement:** During a user-started recording session, GPS coordinates are processed locally to identify potential stops by grouping nearby positions over time. When a longer stay is detected, the app can suggest creating a journal entry for that place. Keeping this processing on the device avoids unnecessary location-data transmission, improves privacy, and allows the feature to work offline. The stop-detection and measurement heuristics must balance detection accuracy against battery consumption. For a saved entry that has coordinates, the app can also calculate its straight-line geographic distance from the current location on the device (e.g., using Android's distance utilities or the Haversine formula)
