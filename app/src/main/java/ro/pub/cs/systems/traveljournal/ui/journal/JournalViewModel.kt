@@ -5,11 +5,19 @@ package ro.pub.cs.systems.traveljournal.ui.journal
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import ro.pub.cs.systems.traveljournal.model.JournalEntry
+import ro.pub.cs.systems.traveljournal.network.JournalRepository
+import ro.pub.cs.systems.traveljournal.ui.journal.JournalViewModel.Companion.initialEntries
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.UUID
@@ -31,7 +39,25 @@ private val TIME_PATTERN = Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
 // Converts Journal actions into immutable UI state and manages temporary entry data.
 class JournalViewModel(
     private val savedStateHandle: SavedStateHandle,
+    private val repository: JournalRepository = JournalRepository(),
 ) : ViewModel() {
+    companion object {
+        fun initialEntries(): List<JournalEntry> = listOf(
+            JournalEntry("1", "2025-10-15", "Visiting Kinkaku-ji", "The Golden Pavilion looked stunning in the morning light. Lots of tourists but totally worth it.", "Kyoto, Japan", "09:30"),
+            JournalEntry("2", "2025-10-15", "Arashiyama Bamboo Grove", "Walked through the towering bamboo stalks. Peaceful morning stroll.", "Kyoto, Japan", "15:15"),
+            JournalEntry("3", "2025-06-10", "Colosseum tour", "Stepping back in time to ancient Rome. The scale is breathtaking.", "Rome, Italy", "10:00"),
+            JournalEntry("4", "2024-08-20", "Oia sunset", "Watched the world-famous Santorini sunset from the castle ruins.", "Santorini, Greece", "19:45"),
+        )
+
+        fun Factory(repository: JournalRepository = JournalRepository()): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val savedStateHandle = createSavedStateHandle()
+                    JournalViewModel(savedStateHandle, repository)
+                }
+            }
+    }
+
     private var allEntries: List<JournalEntry> = initialEntries()
 
     private val initialSelectedDate = restoredSelectedDate()
@@ -133,8 +159,13 @@ class JournalViewModel(
             location = editor.location,
             time = editor.time,
         )
-        allEntries = allEntries + newEntry
-        _uiState.value = createUiState(selectedDate = newEntry.date)
+
+        viewModelScope.launch {
+            val result = repository.saveEntry(newEntry)
+            val entryToSave = result.getOrDefault(newEntry)
+            allEntries = allEntries + entryToSave
+            _uiState.value = createUiState(selectedDate = entryToSave.date)
+        }
     }
 
     private fun createUiState(
@@ -202,14 +233,4 @@ class JournalViewModel(
 
     private fun entriesFor(date: String): List<JournalEntry> =
         allEntries.filter { it.date == date }
-
-    private companion object {
-        // Supplies temporary prototype entries until data injection is added later.
-        fun initialEntries(): List<JournalEntry> = listOf(
-            JournalEntry("1", "2025-10-15", "Visiting Kinkaku-ji", "The Golden Pavilion looked stunning in the morning light. Lots of tourists but totally worth it.", "Kyoto, Japan", "09:30"),
-            JournalEntry("2", "2025-10-15", "Arashiyama Bamboo Grove", "Walked through the towering bamboo stalks. Peaceful morning stroll.", "Kyoto, Japan", "15:15"),
-            JournalEntry("3", "2025-06-10", "Colosseum tour", "Stepping back in time to ancient Rome. The scale is breathtaking.", "Rome, Italy", "10:00"),
-            JournalEntry("4", "2024-08-20", "Oia sunset", "Watched the world-famous Santorini sunset from the castle ruins.", "Santorini, Greece", "19:45"),
-        )
-    }
 }

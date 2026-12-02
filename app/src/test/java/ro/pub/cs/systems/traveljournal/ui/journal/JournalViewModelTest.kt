@@ -9,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ro.pub.cs.systems.traveljournal.network.JournalRepository
 import java.util.UUID
 
 // Covers the main UDF loop: action in, predictable JournalUiState out.
@@ -132,7 +133,7 @@ class JournalViewModelTest {
             ),
         )
 
-        val state = JournalViewModel(savedStateHandle).uiState.value
+        val state = JournalViewModel(savedStateHandle, JournalRepository()).uiState.value
         val editor = state.editor
         assertEquals("2025-06-10", state.selectedDate)
         assertNotNull(editor)
@@ -144,5 +145,5 @@ class JournalViewModelTest {
         assertFalse(editor?.titleError != null)
     }
 
-    private fun createViewModel(): JournalViewModel = JournalViewModel(SavedStateHandle())
+    private fun createViewModel(): JournalViewModel = JournalViewModel(SavedStateHandle(), JournalRepository())
 }
