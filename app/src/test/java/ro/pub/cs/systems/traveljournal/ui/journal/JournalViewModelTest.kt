@@ -3,17 +3,36 @@
 package ro.pub.cs.systems.traveljournal.ui.journal
 
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import ro.pub.cs.systems.traveljournal.network.JournalRepository
 import java.util.UUID
 
 // Covers the main UDF loop: action in, predictable JournalUiState out.
+@OptIn(ExperimentalCoroutinesApi::class)
 class JournalViewModelTest {
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
     @Test
     fun `initial state selects the earliest prototype date`() {
         val state = createViewModel().uiState.value

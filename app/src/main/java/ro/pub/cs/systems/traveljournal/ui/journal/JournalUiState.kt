@@ -10,6 +10,10 @@ data class JournalUiState(
     val selectedDate: String = "",
     val entriesForSelectedDate: List<JournalEntry> = emptyList(),
     val editor: JournalEditorUiState? = null,
+    val selectedEntryIds: Set<String> = emptySet(),
+    val isSyncing: Boolean = false,
+    val syncMessage: String? = null,
+    val isDatePickerOpen: Boolean = false
 )
 
 // Holds the add-entry fields; a null editor in JournalUiState means the dialog is closed.
