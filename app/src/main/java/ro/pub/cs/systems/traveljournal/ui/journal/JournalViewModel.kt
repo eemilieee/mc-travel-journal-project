@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.any
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -26,6 +25,7 @@ import ro.pub.cs.systems.traveljournal.db.DatabaseWrapper
 import ro.pub.cs.systems.traveljournal.db.EntriesRepo
 import ro.pub.cs.systems.traveljournal.db.toDomain
 import ro.pub.cs.systems.traveljournal.db.toEntity
+import ro.pub.cs.systems.traveljournal.db.toFetchedEntity
 import ro.pub.cs.systems.traveljournal.model.JournalEntry
 import ro.pub.cs.systems.traveljournal.network.JournalRepository
 import java.time.LocalDate
@@ -144,6 +144,7 @@ class JournalViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 selectedDate = date,
+                entriesForSelectedDate = entriesFor(date),
                 selectedEntryIds = emptySet(),
                 syncMessage = null,
             )
@@ -192,39 +193,62 @@ class JournalViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true, syncMessage = null) }
 
-            val result = withContext(Dispatchers.IO) {
-                val entriesToPush = entriesRepo?.getEntriesForDate(date)?.first()?.map { it.toDomain() }.orEmpty()
+            val counts = withContext(Dispatchers.IO) {
+                val entriesToPush = entriesRepo?.getEntriesForDate(date)?.first()
+                    ?.filter { !it.synced }
+                    ?.map { it.toDomain() }.orEmpty()
 
                 if (entriesToPush.isEmpty()) {
-                    Result.success(0)
-                } else {
-                    for (entry in entriesToPush) {
-                        repository.saveEntry(entry)
-                    }
-                    Result.success(entriesToPush.size)
+                    return@withContext 0 to 0
                 }
+
+                var success = 0
+                var failure = 0
+
+                for (entry in entriesToPush) {
+                    val getResult = repository.getEntry(entry.id)
+                    val syncResult = getResult.fold(
+                        onSuccess = { existing ->
+                            if (existing == null) {
+                                repository.saveEntry(entry)
+                            } else {
+                                repository.updateEntry(entry)
+                            }
+                        },
+                        onFailure = { error ->
+                            android.util.Log.e("JournalSync", "Failed for id=${entry.id}", error)
+                            Result.failure(error)
+                        }
+                    )
+
+                    if (syncResult.isSuccess) {
+                        entriesRepo?.setSynced(entry.id)
+                        success++
+                    } else {
+                        failure++
+                    }
+                }
+
+                success to failure
             }
 
-            result.onSuccess { count ->
-                _uiState.update {
-                    it.copy(
-                        isSyncing = false,
-                        syncMessage = if (count == 0) {
-                            "No local entries to send for $date"
-                        } else {
-                            "Sent $count entries for $date to the server"
-                        },
-                    )
-                }
-                saveRestorableState(_uiState.value)
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isSyncing = false,
-                        syncMessage = error.message ?: "Failed to sync entries for $date",
-                    )
-                }
+            val successCount = counts.first
+            val failureCount = counts.second
+
+            val message = when {
+                successCount == 0 && failureCount == 0 -> "No local entries to send for $date"
+                failureCount == 0 -> "Sent $successCount entries for $date to the server"
+                successCount == 0 -> "Failed to send $failureCount entries for $date to the server"
+                else -> "Sent $successCount entries for $date ($failureCount failed)"
             }
+
+            _uiState.update {
+                it.copy(
+                    isSyncing = false,
+                    syncMessage = message,
+                )
+            }
+            saveRestorableState(_uiState.value)
         }
     }
 
@@ -363,10 +387,11 @@ class JournalViewModel @Inject constructor(
         viewModelScope.launch {
             entriesRepo?.let { repo ->
                 withContext(Dispatchers.IO) {
+                    val entity = savedEntry.toEntity().copy(synced = false)
                     if (isUpdate) {
-                        repo.updateEntry(savedEntry.toEntity())
+                        repo.updateEntry(entity)
                     } else {
-                        repo.insertEntry(savedEntry.toEntity())
+                        repo.insertEntry(entity)
                     }
                 }
                 loadEntriesForDate(savedEntry.date)
@@ -395,7 +420,7 @@ class JournalViewModel @Inject constructor(
                     entriesRepo?.let { repo ->
                         withContext(Dispatchers.IO) {
                             newlyFetchedEntries.forEach { entry ->
-                                repo.insertEntry(entry.toEntity())
+                                repo.insertEntry(entry.toFetchedEntity())
                             }
                         }
                     }
@@ -416,6 +441,14 @@ class JournalViewModel @Inject constructor(
                 )
                 saveRestorableState(_uiState.value)
                 loadEntriesForDate(date)
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncMessage = error.message ?: "Failed to fetch entries for $date",
+                    )
+                }
+                saveRestorableState(_uiState.value)
             }
         }
     }
@@ -437,10 +470,9 @@ class JournalViewModel @Inject constructor(
     )
 
     private fun restoredSelectedDate(): String {
-        val availableDates = availableDates()
         val savedDate: String? = savedStateHandle[SELECTED_DATE_KEY]
-        return savedDate?.takeIf { it in availableDates }
-            ?: availableDates.firstOrNull()
+        return savedDate?.takeIf { it.isNotBlank() }
+            ?: availableDates().firstOrNull()
             ?: DEFAULT_JOURNAL_DATE
     }
 

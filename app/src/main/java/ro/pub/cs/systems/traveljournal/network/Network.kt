@@ -8,7 +8,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 object RetrofitInstance {
     private const val BASE_URL = "https://traveljournal-4262a-default-rtdb.europe-west1.firebasedatabase.app/"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    val json = Json { ignoreUnknownKeys = true }
 
     val journalApi: JournalAPI by lazy {
         Retrofit.Builder()

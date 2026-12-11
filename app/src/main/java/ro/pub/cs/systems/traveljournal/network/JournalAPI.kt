@@ -1,9 +1,9 @@
 package ro.pub.cs.systems.traveljournal.network
 
 import kotlinx.serialization.Serializable
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.GET
-import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -21,26 +21,29 @@ data class JournalEntryDto(
 
 @Serializable
 data class FirebasePostResponse(
-    val name: String,
+    val id: String,
 )
 
 interface JournalAPI {
     @GET("entries.json")
-    suspend fun getEntries(): Map<String, JournalEntryDto>
+    suspend fun getEntries(): ResponseBody
 
     @GET("entries.json")
     suspend fun getEntriesByDate(
         @Query("orderBy") orderBy: String = "\"date\"",
         @Query("equalTo") date: String,
-    ): Map<String, JournalEntryDto>?
+    ): ResponseBody
 
     @GET("entries/{id}.json")
     suspend fun getEntry(
         @Path("id") id: String,
-    ): JournalEntryDto?
+    ): ResponseBody
 
-    @POST("entries.json")
-    suspend fun createEntry(@Body entry: JournalEntryDto): FirebasePostResponse
+    @PUT("entries/{entryId}.json")
+    suspend fun createEntry(
+        @Path("entryId") entryId: String,
+        @Body entry: JournalEntryDto,
+    ): JournalEntryDto
 
     @PUT("entries/{entryId}.json")
     suspend fun updateEntry(

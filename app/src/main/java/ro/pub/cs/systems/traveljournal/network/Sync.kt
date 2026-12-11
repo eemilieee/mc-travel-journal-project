@@ -14,7 +14,7 @@ object Sync {
 
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(NetworkType.UNMETERED)
             .build()
 
         val request = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)

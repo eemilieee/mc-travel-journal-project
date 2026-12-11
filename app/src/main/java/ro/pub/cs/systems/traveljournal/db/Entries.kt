@@ -50,8 +50,20 @@ fun JournalEntries.toDomain(): JournalEntry = JournalEntry(
     mediaUris = mediaUris,
 )
 
-// what is stored in the database
+// what is newly stored in the database
 fun JournalEntry.toEntity(synced: Boolean = false): JournalEntries = JournalEntries(
+    id = id,
+    date = date,
+    title = title,
+    content = content,
+    location = location,
+    time = time,
+    mediaUris = mediaUris,
+    synced = synced,
+)
+
+// what is fetched from the server
+fun JournalEntry.toFetchedEntity(synced: Boolean = true): JournalEntries = JournalEntries(
     id = id,
     date = date,
     title = title,

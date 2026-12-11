@@ -1,12 +1,12 @@
 package ro.pub.cs.systems.traveljournal
 
 import android.content.Context
-import androidx.room.Room
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import ro.pub.cs.systems.traveljournal.db.DatabaseWrapper
 import ro.pub.cs.systems.traveljournal.db.EntriesDao
 import ro.pub.cs.systems.traveljournal.db.EntriesRepo
 import ro.pub.cs.systems.traveljournal.db.EntriesRepoImpl
@@ -22,7 +22,7 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): Database =
-        Room.databaseBuilder(context, Database::class.java, "travel_journal.db").build()
+        DatabaseWrapper.getDatabase(context)
 
     @Provides
     fun provideEntriesDao(database: Database): EntriesDao = database.entriesDao()

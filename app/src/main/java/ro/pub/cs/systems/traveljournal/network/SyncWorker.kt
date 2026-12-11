@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.first
 import ro.pub.cs.systems.traveljournal.db.EntriesRepo
 import ro.pub.cs.systems.traveljournal.db.toDomain
 
@@ -18,20 +19,45 @@ class SyncWorker @AssistedInject constructor (
     private val entriesRepo: EntriesRepo
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val entries = entriesRepo.getSyncableEntries()
-        entries.collect {
-            it.forEach { entry ->
-                // if there is no such entry, create a new one
-                if (repository.getEntry(entry.id).getOrNull() == null)
-                    repository.saveEntry(entry.toDomain())
-                else
-                    repository.updateEntry(entry.toDomain())
-
-                // the entry is sent only once
-                entriesRepo.setSynced(entry.id)
+        return try {
+            val entries = entriesRepo.getSyncableEntries().first()
+            if (entries.isEmpty()) {
+                return Result.success()
             }
-        }
 
-        return Result.success()
+            var hasFailures = false
+
+            for (entry in entries) {
+                val domainEntry = entry.toDomain()
+                val getResult = repository.getEntry(entry.id)
+
+                val syncResult: kotlin.Result<ro.pub.cs.systems.traveljournal.model.JournalEntry> = getResult.fold(
+                    onSuccess = { existing ->
+                        if (existing == null) {
+                            repository.saveEntry(domainEntry)
+                        } else {
+                            repository.updateEntry(domainEntry)
+                        }
+                    },
+                    onFailure = { error ->
+                        kotlin.Result.failure(error)
+                    }
+                )
+
+                if (syncResult.isSuccess) {
+                    entriesRepo.setSynced(entry.id)
+                } else {
+                    hasFailures = true
+                }
+            }
+
+            if (hasFailures) {
+                Result.retry()
+            } else {
+                Result.success()
+            }
+        } catch (_: Exception) {
+            Result.retry()
+        }
     }
 }

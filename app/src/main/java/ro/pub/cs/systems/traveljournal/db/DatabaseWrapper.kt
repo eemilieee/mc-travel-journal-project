@@ -20,7 +20,7 @@ abstract class DatabaseWrapper : RoomDatabase() {
                     INSTANCE = Room.databaseBuilder(
                         context.applicationContext,
                         Database::class.java,
-                        "JournalInfo"
+                        "travel_journal.db"
                     ).fallbackToDestructiveMigration().build()
                 }
             }
