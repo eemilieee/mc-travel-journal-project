@@ -19,11 +19,6 @@ data class JournalEntryDto(
     val mediaUris: List<String> = emptyList(),
 )
 
-@Serializable
-data class FirebasePostResponse(
-    val id: String,
-)
-
 interface JournalAPI {
     @GET("entries.json")
     suspend fun getEntries(): ResponseBody
