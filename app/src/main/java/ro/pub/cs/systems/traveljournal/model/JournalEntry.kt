@@ -10,5 +10,6 @@ data class JournalEntry(
     val content: String,
     val location: String,
     val time: String,
+    val mediaUris: List<String> = emptyList(),
 )
 

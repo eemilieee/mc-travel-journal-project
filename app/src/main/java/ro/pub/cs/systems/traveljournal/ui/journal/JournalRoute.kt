@@ -12,7 +12,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun JournalRoute(
     modifier: Modifier = Modifier,
-    viewModel: JournalViewModel = viewModel(),
+    viewModel: JournalViewModel = viewModel(factory = JournalViewModel.Factory()),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 

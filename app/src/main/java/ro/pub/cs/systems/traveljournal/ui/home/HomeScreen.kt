@@ -100,7 +100,7 @@ fun HomeScreen(uiState: HomeUiState, modifier: Modifier = Modifier) {
 @Composable
 // Chooses and displays a greeting based on the device's current hour.
 private fun GreetingHeader() {
-    val (greeting, icon, subtext) = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    val (greeting, icon, subtext) = when (Calendar.getInstance()[Calendar.HOUR_OF_DAY]) {
         in 5..11 -> GreetingInfo("Good morning", Icons.Default.WbSunny, "Ready to explore the world today?")
         in 12..13 -> GreetingInfo("Good noon", Icons.Default.LightMode, "Midday break! Planning your next adventure?")
         in 14..17 -> GreetingInfo("Good afternoon", Icons.Default.WbTwilight, "Hope your travels are going wonderfully.")

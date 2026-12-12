@@ -20,5 +20,15 @@ sealed interface JournalAction {
 
     data class ChangeTime(val time: String) : JournalAction
 
+    data class ToggleEntrySelection(val entryId: String) : JournalAction
+
+    data class StartUpdateSelected(val entryId: String) : JournalAction
+
+    data class DeleteSelectedEntries(val entryIds: List<String>) : JournalAction
+
     data object SaveEntry : JournalAction
+
+    data class FetchEntriesForDate(val date: String) : JournalAction
+
+    data class SyncEntriesByDateToServer(val date: String) : JournalAction
 }
