@@ -13,6 +13,9 @@ interface EntriesDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEntry(entry: JournalEntries)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEntries(entries: List<JournalEntries>): List<Long>
+
     @Query("SELECT * FROM JournalInfo")
     fun getAllEntries(): Flow<List<JournalEntries>>
 

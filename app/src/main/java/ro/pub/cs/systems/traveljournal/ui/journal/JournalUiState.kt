@@ -24,6 +24,7 @@ data class JournalEditorUiState(
     val content: String = "",
     val location: String = "",
     val time: String = "12:00",
+    val mediaUris: List<String> = emptyList(),
     val timeError: String? = null,
     val titleError: String? = null,
     val contentError: String? = null,

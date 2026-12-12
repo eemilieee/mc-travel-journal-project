@@ -5,6 +5,7 @@ package ro.pub.cs.systems.traveljournal.ui.journal
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -16,6 +17,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import ro.pub.cs.systems.traveljournal.ui.MockRepo
+import ro.pub.cs.systems.traveljournal.model.JournalEntry
 import ro.pub.cs.systems.traveljournal.network.JournalRepository
 import java.util.UUID
 
@@ -57,6 +60,17 @@ class JournalViewModelTest {
         assertEquals("2025-10-15", state.selectedDate)
         assertEquals(2, state.entriesForSelectedDate.size)
         assertTrue(state.entriesForSelectedDate.all { it.date == "2025-10-15" })
+    }
+
+    @Test
+    fun `deleting the last entry on a selected date shows the earliest remaining date`() {
+        val viewModel = createViewModel()
+        viewModel.onAction(JournalAction.SelectDate("2025-06-10"))
+        viewModel.onAction(JournalAction.DeleteSelectedEntries(listOf("3")))
+
+        val state = viewModel.uiState.value
+        assertEquals("2024-08-20", state.selectedDate)
+        assertEquals("Oia sunset", state.entriesForSelectedDate.single().title)
     }
 
     @Test
@@ -152,7 +166,7 @@ class JournalViewModelTest {
             ),
         )
 
-        val state = JournalViewModel(savedStateHandle, JournalRepository()).uiState.value
+        val state = createViewModel(savedStateHandle).uiState.value
         val editor = state.editor
         assertEquals("2025-06-10", state.selectedDate)
         assertNotNull(editor)
@@ -164,5 +178,13 @@ class JournalViewModelTest {
         assertFalse(editor?.titleError != null)
     }
 
-    private fun createViewModel(): JournalViewModel = JournalViewModel(SavedStateHandle(), JournalRepository())
+    private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): JournalViewModel =
+        JournalViewModel(savedStateHandle, JournalRepository(), MockRepo(MutableStateFlow(sampleEntries())))
+
+    private fun sampleEntries(): List<JournalEntry> = listOf(
+        JournalEntry("1", "2025-10-15", "Visiting Kinkaku-ji", "The Golden Pavilion looked stunning in the morning light. Lots of tourists but totally worth it.", "Kyoto, Japan", "09:30"),
+        JournalEntry("2", "2025-10-15", "Arashiyama Bamboo Grove", "Walked through the towering bamboo stalks. Peaceful morning stroll.", "Kyoto, Japan", "15:15"),
+        JournalEntry("3", "2025-06-10", "Colosseum tour", "Stepping back in time to ancient Rome. The scale is breathtaking.", "Rome, Italy", "10:00"),
+        JournalEntry("4", "2024-08-20", "Oia sunset", "Watched the world-famous Santorini sunset from the castle ruins.", "Santorini, Greece", "19:45"),
+    )
 }
