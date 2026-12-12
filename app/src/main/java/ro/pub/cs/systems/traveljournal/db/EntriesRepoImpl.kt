@@ -11,6 +11,13 @@ class EntriesRepoImpl @Inject constructor(private val entriesDao: EntriesDao) : 
         return entriesDao.getAllEntries().map { entities -> entities.map { it.toDomain() } }
     }
 
+    override fun getFilteredEntries(datePrefix: String, location: String): Flow<List<JournalEntry>> =
+        entriesDao.getFilteredEntries(datePrefix, location).map { rows -> rows.map { it.toDomain() } }
+
+    override fun getYears() = entriesDao.getYears()
+
+    override fun getLocations() = entriesDao.getLocations()
+
     override fun getSyncableEntries(): Flow<List<JournalEntry>> {
         return entriesDao.getSyncableEntries().map { entities -> entities.map { it.toDomain() } }
     }

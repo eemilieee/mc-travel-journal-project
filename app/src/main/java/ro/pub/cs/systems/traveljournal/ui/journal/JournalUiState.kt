@@ -6,15 +6,18 @@ import ro.pub.cs.systems.traveljournal.model.JournalEntry
 
 // Contains exactly the journal information currently needed by the visible screen.
 data class JournalUiState(
-    val availableDates: List<String> = emptyList(),
-    val selectedDate: String = "",
-    val entriesForSelectedDate: List<JournalEntry> = emptyList(),
+    val years: List<String> = emptyList(),
+    val locations: List<String> = emptyList(),
+    val datePrefix: String = "",
+    val location: String = "",
+    val entries: List<JournalEntry> = emptyList(),
     val editor: JournalEditorUiState? = null,
     val selectedEntryIds: Set<String> = emptySet(),
     val isSyncing: Boolean = false,
     val syncMessage: String? = null,
-    val isDatePickerOpen: Boolean = false
-)
+) {
+    val selectedDate: String? get() = datePrefix.takeIf { it.length == 10 }
+}
 
 // Holds the add-entry fields; a null editor in JournalUiState means the dialog is closed.
 data class JournalEditorUiState(

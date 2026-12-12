@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudUpload
@@ -43,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,11 +55,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import ro.pub.cs.systems.traveljournal.model.JournalEntry
+import ro.pub.cs.systems.traveljournal.ui.components.FilterMenu
+import ro.pub.cs.systems.traveljournal.ui.components.PeriodFilters
 import ro.pub.cs.systems.traveljournal.ui.theme.TravelJournalTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val dayFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,75 +81,44 @@ fun JournalScreen(
         modifier = modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = "Calendar date selection",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-
-        OutlinedButton(
-            onClick = { showDatePicker = true },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                imageVector = Icons.Default.DateRange,
-                contentDescription = "Select date from calendar",
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Selected date: ${uiState.selectedDate}")
+        PeriodFilters(uiState.years, uiState.datePrefix) {
+            onAction(JournalAction.SelectDate(it))
+        }
+        val selectedDate = uiState.selectedDate
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilterMenu("All locations", uiState.locations, uiState.location, Modifier.weight(1f)) {
+                onAction(JournalAction.SelectLocation(it))
+            }
+            OutlinedButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.DateRange, contentDescription = "Select date from calendar", modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(selectedDate ?: "Pick date")
+            }
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "Entries for ${uiState.selectedDate}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        // Manual sync always applies to the whole selected day.
+        if (selectedDate != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { onAction(JournalAction.FetchEntriesForDate(uiState.selectedDate)) },
+                    onClick = { onAction(JournalAction.FetchEntriesForDate(selectedDate)) },
                     enabled = !uiState.isSyncing,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Fetch entries for date",
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(if (uiState.isSyncing) "Loading..." else "Fetch date")
                 }
-
                 FilledTonalButton(
-                    onClick = { onAction(JournalAction.SyncEntriesByDateToServer(uiState.selectedDate)) },
+                    onClick = { onAction(JournalAction.SyncEntriesByDateToServer(selectedDate)) },
                     enabled = !uiState.isSyncing,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CloudUpload,
-                        contentDescription = "Send entries to server",
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(if (uiState.isSyncing) "Syncing..." else "Sync to server")
-                }
-
-                Button(
-                    onClick = { onAction(JournalAction.OpenEditor) },
-                    enabled = !uiState.isSyncing,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add entry")
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add entry")
                 }
             }
         }
@@ -169,7 +147,7 @@ fun JournalScreen(
             )
         }
 
-        if (uiState.entriesForSelectedDate.isEmpty()) {
+        if (uiState.entries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,33 +155,59 @@ fun JournalScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No entries recorded for this date.",
+                    text = when {
+                        selectedDate != null -> "No entries recorded for this date."
+                        uiState.datePrefix.isNotEmpty() || uiState.location.isNotEmpty() -> "No entries match these filters."
+                        else -> "No journal entries yet."
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else {
+        } else key(uiState.datePrefix, uiState.location) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(
-                    items = uiState.entriesForSelectedDate,
-                    key = { it.id },
-                ) { entry ->
+                itemsIndexed(uiState.entries, key = { _, entry -> entry.id }) { index, entry ->
+                    val date = runCatching { LocalDate.parse(entry.date) }.getOrNull()
+                    val previousMonth = uiState.entries.getOrNull(index - 1)?.date?.take(7)
+                    if (entry.date.take(7) != previousMonth) {
+                        Text(
+                            text = date?.format(monthFormat) ?: entry.date,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
                     EntryCard(
                         entry = entry,
+                        day = date?.format(dayFormat) ?: entry.date,
                         isSelected = entry.id in uiState.selectedEntryIds,
                         onToggleSelect = { onAction(JournalAction.ToggleEntrySelection(entry.id)) },
                     )
                 }
             }
         }
+
+        Button(
+            onClick = { onAction(JournalAction.OpenEditor) },
+            enabled = !uiState.isSyncing,
+            modifier = Modifier.align(Alignment.End),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text("Add entry")
+        }
     }
 
     if (showDatePicker) {
         CalendarDatePickerDialog(
-            initialDate = uiState.selectedDate,
+            initialDate = when (uiState.datePrefix.length) {
+                4 -> "${uiState.datePrefix}-01-01"
+                7 -> "${uiState.datePrefix}-01"
+                else -> uiState.selectedDate ?: LocalDate.now().toString()
+            },
             onDateSelected = { pickedDate ->
                 onAction(JournalAction.SelectDate(pickedDate))
                 showDatePicker = false
@@ -332,6 +336,7 @@ private fun SelectionActionBar(
 // Displays one journal entry with selection checkbox, time, location, and written content.
 private fun EntryCard(
     entry: JournalEntry,
+    day: String,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
 ) {
@@ -361,11 +366,12 @@ private fun EntryCard(
                 ) {
                     Text(
                         text = entry.title,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = entry.time,
+                        text = "$day · ${entry.time}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -404,7 +410,10 @@ private fun AddEntryDialog(
         onDismissRequest = { onAction(JournalAction.DismissEditor) },
         title = { Text("Create a new journal entry") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = editor.date,
                     onValueChange = { onAction(JournalAction.ChangeEditorDate(it)) },
@@ -429,6 +438,7 @@ private fun AddEntryDialog(
                     value = editor.location,
                     onValueChange = { onAction(JournalAction.ChangeLocation(it)) },
                     label = { Text("Location") },
+                    placeholder = { Text("City, Country") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -475,9 +485,8 @@ private fun JournalScreenPreview() {
     TravelJournalTheme {
         JournalScreen(
             uiState = JournalUiState(
-                availableDates = listOf("2025-06-10"),
-                selectedDate = "2025-06-10",
-                entriesForSelectedDate = listOf(
+                years = listOf("2025"),
+                entries = listOf(
                     JournalEntry(
                         id = "preview",
                         date = "2025-06-10",

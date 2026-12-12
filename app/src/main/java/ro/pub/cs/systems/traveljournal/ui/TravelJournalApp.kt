@@ -65,7 +65,7 @@ fun TravelJournalApp() {
                                     saveState = true
                                 }
                                 launchSingleTop = true
-                                restoreState = true
+                                restoreState = destination != AppDestination.HOME
                             }
                         },
                     )

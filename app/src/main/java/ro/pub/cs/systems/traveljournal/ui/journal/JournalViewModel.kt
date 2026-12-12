@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -24,16 +25,18 @@ import ro.pub.cs.systems.traveljournal.db.EntriesRepo
 import ro.pub.cs.systems.traveljournal.model.JournalEntry
 import ro.pub.cs.systems.traveljournal.network.JournalRepository
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.UUID
 import javax.inject.Inject
 
-private const val DEFAULT_JOURNAL_DATE = "2025-10-15"
-private const val DEFAULT_JOURNAL_TIME = "12:00"
+private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private const val MAX_TITLE_LENGTH = 100
 private const val MAX_CONTENT_LENGTH = 4_000
 private const val MAX_LOCATION_LENGTH = 200
 private const val SELECTED_DATE_KEY = "selected_date"
+private const val SELECTED_LOCATION_KEY = "selected_location"
 private const val EDITOR_OPEN_KEY = "editor_open"
 private const val EDITOR_EDITING_ID_KEY = "editor_editing_id"
 private const val EDITOR_DATE_KEY = "editor_date"
@@ -64,12 +67,13 @@ class JournalViewModel @Inject constructor(
     }
 
     private var editingEntryId: String? = savedStateHandle[EDITOR_EDITING_ID_KEY]
-    private val selectedDate = savedStateHandle.getMutableStateFlow<String?>(SELECTED_DATE_KEY, null)
-    private val initialSelectedDate = selectedDate.value ?: DEFAULT_JOURNAL_DATE
+    private val datePrefix = savedStateHandle.getMutableStateFlow(SELECTED_DATE_KEY, "")
+    private val location = savedStateHandle.getMutableStateFlow(SELECTED_LOCATION_KEY, "")
     private val _uiState = MutableStateFlow(
         JournalUiState(
-            selectedDate = initialSelectedDate,
-            editor = restoredEditor(initialSelectedDate),
+            datePrefix = datePrefix.value,
+            location = location.value,
+            editor = restoredEditor(),
         ),
     )
 
@@ -77,29 +81,34 @@ class JournalViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // Refresh the visible entries whenever the entries in Room or the selected date change.
-            combine(entriesRepo.getAllEntries(), selectedDate) { entries, date -> entries to date }
-                .collect { (entries, date) ->
-                    val dates = entries.map(JournalEntry::date).distinct().sorted()
-                    val activeDate = date?.takeIf { it.isNotBlank() } ?: dates.firstOrNull() ?: DEFAULT_JOURNAL_DATE
-                    val visible = entries.filter { it.date == activeDate }
-
+            // Keep the dropdown options independent of the current filters.
+            combine(entriesRepo.getYears(), entriesRepo.getLocations(), ::Pair)
+                .collect { (years, locations) ->
+                    _uiState.update { it.copy(years = years, locations = locations) }
+                }
+        }
+        viewModelScope.launch {
+            // Reload journal entries when the date or location filter changes.
+            combine(datePrefix, location, ::Pair).collectLatest { (prefix, place) ->
+                entriesRepo.getFilteredEntries(prefix, place).collect { entries ->
                     _uiState.update { state ->
                         state.copy(
-                            availableDates = dates,
-                            selectedDate = activeDate,
-                            entriesForSelectedDate = visible,
-                            selectedEntryIds = state.selectedEntryIds.intersect(visible.map { it.id }.toSet()),
+                            datePrefix = prefix,
+                            location = place,
+                            entries = entries,
+                            selectedEntryIds = state.selectedEntryIds.intersect(entries.map { it.id }.toSet()),
                         )
                     }
                 }
+            }
         }
     }
 
     // Receives every Journal interaction through one UDF entry point.
     fun onAction(action: JournalAction) {
         when (action) {
-            is JournalAction.SelectDate -> onDateSelected(action.date)
+            is JournalAction.SelectDate -> changeFilters(prefix = action.datePrefix)
+            is JournalAction.SelectLocation -> changeFilters(place = action.location)
             is JournalAction.ToggleEntrySelection -> toggleEntrySelection(action.entryId)
             is JournalAction.StartUpdateSelected -> startUpdateSelected(action.entryId)
             is JournalAction.DeleteSelectedEntries -> deleteSelectedEntries(action.entryIds)
@@ -128,8 +137,9 @@ class JournalViewModel @Inject constructor(
         saveRestorableState(_uiState.value)
     }
 
-    private fun onDateSelected(date: String) {
-        selectedDate.value = date
+    private fun changeFilters(prefix: String = datePrefix.value, place: String = location.value) {
+        datePrefix.value = prefix
+        location.value = place
         _uiState.update { it.copy(selectedEntryIds = emptySet(), syncMessage = null) }
     }
 
@@ -207,7 +217,7 @@ class JournalViewModel @Inject constructor(
     }
 
     private fun startUpdateSelected(entryId: String) {
-        val target = _uiState.value.entriesForSelectedDate.firstOrNull { it.id == entryId } ?: return
+        val target = _uiState.value.entries.firstOrNull { it.id == entryId } ?: return
         editingEntryId = target.id
         _uiState.update { currentState ->
             currentState.copy(
@@ -227,7 +237,7 @@ class JournalViewModel @Inject constructor(
         if (entryIds.isEmpty()) return
         val state = _uiState.value
         val idsToDelete = entryIds.toSet()
-        val entriesToRemove = state.entriesForSelectedDate.filter { it.id in idsToDelete }
+        val entriesToRemove = state.entries.filter { it.id in idsToDelete }
         if (entriesToRemove.isEmpty()) return
 
         if (editingEntryId in idsToDelete) {
@@ -238,12 +248,6 @@ class JournalViewModel @Inject constructor(
             entriesToRemove.forEach { entry ->
                 entriesRepo.deleteEntry(entry)
             }
-            if (_uiState.value.selectedDate == state.selectedDate &&
-                entriesToRemove.size == state.entriesForSelectedDate.size
-            ) {
-                // Fall back to the earliest remaining date when this day is empty.
-                selectedDate.value = null
-            }
             _uiState.update { it.copy(syncMessage = null) }
         }
     }
@@ -252,7 +256,10 @@ class JournalViewModel @Inject constructor(
         editingEntryId = null
         _uiState.update { currentState ->
             currentState.copy(
-                editor = JournalEditorUiState(date = currentState.selectedDate),
+                editor = JournalEditorUiState(
+                    date = currentState.selectedDate ?: LocalDate.now().toString(),
+                    time = LocalTime.now().format(timeFormat),
+                ),
             )
         }
     }
@@ -311,7 +318,11 @@ class JournalViewModel @Inject constructor(
             }
 
             dismissEditor()
-            onDateSelected(savedEntry.date)
+            // Keep matching filters, but don't hide a newly saved entry.
+            changeFilters(
+                prefix = datePrefix.value.takeIf { savedEntry.date.startsWith(it) }.orEmpty(),
+                place = location.value.takeIf { savedEntry.location.trim().equals(it, ignoreCase = true) }.orEmpty(),
+            )
             saveRestorableState(_uiState.value)
         }
     }
@@ -332,7 +343,6 @@ class JournalViewModel @Inject constructor(
                     else -> "Fetched and saved $inserted new entries for $date"
                 }
 
-                selectedDate.value = date
                 _uiState.update {
                     it.copy(
                         selectedEntryIds = emptySet(),
@@ -353,16 +363,16 @@ class JournalViewModel @Inject constructor(
         }
     }
 
-    private fun restoredEditor(selectedDate: String): JournalEditorUiState? {
+    private fun restoredEditor(): JournalEditorUiState? {
         val wasEditorOpen: Boolean = savedStateHandle[EDITOR_OPEN_KEY] ?: false
         if (!wasEditorOpen) return null
 
         return JournalEditorUiState(
-            date = savedStateHandle[EDITOR_DATE_KEY] ?: selectedDate,
+            date = savedStateHandle[EDITOR_DATE_KEY] ?: LocalDate.now().toString(),
             title = savedStateHandle[EDITOR_TITLE_KEY] ?: "",
             content = savedStateHandle[EDITOR_CONTENT_KEY] ?: "",
             location = savedStateHandle[EDITOR_LOCATION_KEY] ?: "",
-            time = savedStateHandle[EDITOR_TIME_KEY] ?: DEFAULT_JOURNAL_TIME,
+            time = savedStateHandle[EDITOR_TIME_KEY] ?: LocalTime.now().format(timeFormat),
             mediaUris = savedStateHandle.get<List<String>>(EDITOR_MEDIA_URIS_KEY).orEmpty(),
         )
     }

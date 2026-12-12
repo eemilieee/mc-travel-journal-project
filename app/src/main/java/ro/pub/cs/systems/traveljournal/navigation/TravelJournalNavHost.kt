@@ -23,7 +23,7 @@ fun TravelJournalNavHost(
         modifier = modifier,
     ) {
         composable(AppDestination.HOME.route) {
-            HomeRoute()
+            HomeRoute(onViewAll = { navController.navigate(AppDestination.JOURNAL.route) })
         }
         composable(AppDestination.JOURNAL.route) {
             JournalRoute()

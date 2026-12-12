@@ -11,13 +11,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 // Collects Home state only while its lifecycle is active, then passes it downward.
 @Composable
 fun HomeRoute(
+    onViewAll: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: HomeViewModel = viewModel(),
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     HomeScreen(
         uiState = uiState,
+        onPeriodChange = viewModel::selectPeriod,
+        onViewAll = onViewAll,
         modifier = modifier,
     )
 }

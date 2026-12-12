@@ -19,6 +19,24 @@ interface EntriesDao {
     @Query("SELECT * FROM JournalInfo")
     fun getAllEntries(): Flow<List<JournalEntries>>
 
+    // ISO dates let the same query match a year, a month, a day or all dates (empty prefix).
+    @Query("""
+        SELECT * FROM JournalInfo
+        WHERE date LIKE :datePrefix || '%'
+          AND (:location = '' OR TRIM(location) = :location COLLATE NOCASE)
+        ORDER BY date DESC, time DESC, id
+    """)
+    fun getFilteredEntries(datePrefix: String, location: String): Flow<List<JournalEntries>>
+
+    @Query("SELECT DISTINCT substr(date, 1, 4) FROM JournalInfo ORDER BY 1 DESC")
+    fun getYears(): Flow<List<String>>
+
+    @Query("""
+        SELECT DISTINCT TRIM(location) COLLATE NOCASE FROM JournalInfo
+        WHERE TRIM(location) != '' ORDER BY 1
+    """)
+    fun getLocations(): Flow<List<String>>
+
     @Query("SELECT * FROM JournalInfo where synced = 0")
     fun getSyncableEntries(): Flow<List<JournalEntries>>
 
