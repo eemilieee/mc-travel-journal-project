@@ -56,3 +56,9 @@ The app lets users record and organise travel-related information - such as note
 - Arpășanu Emilia-Oana - SSA2
 - Eremia Silvia - SSA2
 - Mogodeanu Claudiu - SSA2
+
+## Ownership Areas
+
+- Architecture - Claudiu
+- Networking - Emilia
+- Persistence - Silvia

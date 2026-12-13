@@ -19,5 +19,40 @@
 | | | | | |
 
 ## Prompts worth remembering
--
--
+
+
+### Claudiu:
+| What you were trying to do | What you prompted (short) | What the model produced | What you accepted or rejected, and WHY |
+|---|---|---|---|---|
+| Create a phased plan for the architectural flow implementation | the 2nd bullet from the "Prompts worth remembering section" | It produced an analysis of the existing prototype, created an md file with a phased approach |It didn't respect all the steps of the project in the way that we intended to, so it needed some corrections. In general, it needed some prompting to defer the Room and Hilt handling for later|
+| Defer Room and Hilt handling for later | I don't need or want to handle Room and Hilt now. In the project's order, they should be done after the networking part, or in parallel with it. | The plan was revised so Room and Hilt were removed from the current architectural milestone. The immediate objective became a structured MVVM application with unidirectional data flow. Before networking, a repository boundary and an in-memory implementation could be introduced. Retrofit would later live behind a remote data source and repository contract. Room could be developed after networking or in parallel, eventually becoming the offline source of truth. WorkManager should follow Room, and Hilt should be added when the real dependency graph exists. The immediate milestone explicitly excluded Room, Retrofit, WorkManager, and Hilt. | The phased approach for the architectural implementation seemed fine so far. |
+| Used AI to understand multiple concepts of the homework before implementing them (also read the labs, but I had more questions) | Example: "I don't understand what Navigation Compose or SavedStateHandle is." | Example: "Navigation Compose was explained as Android's structured screen-navigation system. The current app uses a temporary integer switch: `0` shows Home, `1` shows Journal, and `2` shows Map. Navigation Compose instead gives screens named destinations and maintains a back stack, allowing Android to understand which screen is current, what Back should do, route arguments, and restoration of navigation state.
+
+`SavedStateHandle` was explained as a small emergency notebook associated with a ViewModel. A ViewModel survives configuration changes such as rotation but is lost if Android kills the entire process. `SavedStateHandle` can restore small workflow values such as the selected date, an entry ID, or an unfinished field. It is not a database and should not store the full journal; Room will eventually provide durable record storage." | - |
+| Used multiple prompts for the implementation of the initial architecture. The aforementioned plan was made of 9 steps, divided in 3 "chapters", again using the development skill presented in the Relevant Prompts section | Implement one phase at a time, with multiple conditions and guardrails. The 3 "chapters" were: "refactor: split prototype into feature and model packages"; "introduce ViewModels and unidirectional UI state"; "add navigation and finish state restoration" | It was mostly code movement and directory creation | Reviewed each step manually and fixed certain issues, before going to the next step + asked clarifying questions |
+| Sanity check and bug bash | Launch multiple agents with different roles to analyze the implemented architecture. Check end-to-end sanity, logical mismatches, unused code, stale comments, simplification opportunities, redundancies, errors, and whether the goal was reached. | Three specialist agents performed read-only reviews of MVVM/UDF, navigation/lifecycle/restoration, and code hygiene, while the primary agent independently inspected the dependency flow and ran Android lint. No files were edited by the reviewers. The consolidated verdict was that the nine-step Phase 1 presentation goal is achieved: the Activity is a thin host, routes own ViewModel lookup and lifecycle collection, screens are stateless, actions flow upward, immutable state flows downward, navigation owns its back stack, and `SavedStateHandle` is selectively used. Build and lint both completed successfully, with no critical architecture or lint error. + some findings | Some proposed changes were out-of-scope. Analyzed all the findings. |
+| | | | | |
+
+## Prompts worth remembering
+
+1. This is not necessarily a prompt, but a way of thinking. All information about the end goal of the project was written in either README.md or app-idea.md, so that they wouldnt have conflicting details. Furthermore, to ease the development process, the .agents/skills/travel-journal-development/SKILL.md skill was created. The file was written by an LLM, but each instruction was hand-written, so it just placed the instructions in the skill. The skill was used in most of the development process.
+2. skill_name I am the architecture owner for this project. My main responsibilities are organizing the application, separating the UI, application logic and data layers, managing state and dependencies, and making sure the different parts can be integrated later.
+
+Before we start working on networking, I want to prepare the Android application architecture properly. Please first inspect the existing project, including README.md, app-idea.md, MainActivity.kt and the current Gradle configuration. The project is currently a fully AI-created prototype, which we need to convert to a complete Android application.
+
+The application should use MVVM with unidirectional data flow. Compose screens should send user actions to ViewModels and receive UI state from them. I also want navigation, screen state and process recreation to be handled in a clean way. The UI should not communicate directly with Room, DAOs, Retrofit or other components.
+
+The planned application is offline-first. Room will eventually be the local source of truth, meaning that the UI will observe local data through Flow. A repository layer should sit between the ViewModels and the data implementations. Later, Retrofit and WorkManager will synchronize pending Room entries with a remote REST server, but networking and the server should not be implemented during this phase. The future synchronization design should still be considered so that the architecture does not need to be rewritten later. For example, journal entries will need stable IDs and the persistence layer will eventually need to represent pending, synchronized and conflicting entries.
+
+Please create a clear step-by-step development plan for the architectural work that should happen before networking begins. The plan should explain:
+
+ - the proposed package and layer structure;
+ - the responsibilities of Compose screens, ViewModels and repositories;
+ - the main domain models and UI state/events we need;
+ - where Room and repository interfaces will fit;
+ - how navigation and state restoration should be organized;
+ - how Hilt should connect the dependencies;
+ - what should be implemented now and what should only be prepared for later;
+ - how this structure will allow Room, Retrofit and WorkManager to be connected in future phases.
+
+Keep the design simple enough for a student project. Avoid unnecessary abstractions and explain the reason for each major step. For now, do not modify the code. I want to review the ordered plan first and then implement it step by step.
