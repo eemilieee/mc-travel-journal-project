@@ -8,7 +8,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
 import ro.pub.cs.systems.traveljournal.db.EntriesRepo
-import ro.pub.cs.systems.traveljournal.db.toDomain
 
 // send the DB entries to the server
 @HiltWorker
@@ -28,15 +27,14 @@ class SyncWorker @AssistedInject constructor (
             var hasFailures = false
 
             for (entry in entries) {
-                val domainEntry = entry.toDomain()
                 val getResult = repository.getEntry(entry.id)
 
                 val syncResult: kotlin.Result<ro.pub.cs.systems.traveljournal.model.JournalEntry> = getResult.fold(
                     onSuccess = { existing ->
                         if (existing == null) {
-                            repository.saveEntry(domainEntry)
+                            repository.saveEntry(entry)
                         } else {
-                            repository.updateEntry(domainEntry)
+                            repository.updateEntry(entry)
                         }
                     },
                     onFailure = { error ->

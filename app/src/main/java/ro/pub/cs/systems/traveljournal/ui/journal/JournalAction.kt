@@ -4,7 +4,9 @@ package ro.pub.cs.systems.traveljournal.ui.journal
 
 // Keeps the UI-to-ViewModel communication explicit and limited to known journal actions.
 sealed interface JournalAction {
-    data class SelectDate(val date: String) : JournalAction
+    data class SelectDate(val datePrefix: String) : JournalAction
+
+    data class SelectLocation(val location: String) : JournalAction
 
     data object OpenEditor : JournalAction
 

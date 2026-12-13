@@ -32,17 +32,24 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import ro.pub.cs.systems.traveljournal.model.TravelSummary
 import ro.pub.cs.systems.traveljournal.model.Trip
+import ro.pub.cs.systems.traveljournal.ui.components.PeriodFilters
 import ro.pub.cs.systems.traveljournal.ui.theme.TravelJournalTheme
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Calendar
+import java.util.Locale
 
 // Groups the three values that change together for the time-based greeting card.
 private data class GreetingInfo(
@@ -53,7 +60,12 @@ private data class GreetingInfo(
 
 @Composable
 // Renders the complete Home screen from the immutable state it receives.
-fun HomeScreen(uiState: HomeUiState, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    uiState: HomeUiState,
+    onPeriodChange: (String) -> Unit,
+    onViewAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val travelSummary = uiState.travelSummary
 
     LazyColumn(
@@ -68,7 +80,7 @@ fun HomeScreen(uiState: HomeUiState, modifier: Modifier = Modifier) {
         }
 
         item {
-            TravelSummaryOverview(summary = travelSummary)
+            TravelSummaryOverview(uiState, onPeriodChange)
         }
 
         item {
@@ -79,15 +91,28 @@ fun HomeScreen(uiState: HomeUiState, modifier: Modifier = Modifier) {
         }
 
         item {
-            Text(
-                text = "Recent journeys",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Recent journeys",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onViewAll) { Text("View all") }
+            }
         }
 
-        items(travelSummary.recentTrips) { trip ->
+        if (travelSummary.recentTrips.isEmpty()) {
+            item {
+                Text(
+                    text = if (uiState.datePrefix.isEmpty()) "Add your first entry in Journal to see it here."
+                        else "No entries for this period.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
+        items(travelSummary.recentTrips, key = { it.id }) { trip ->
             TripCard(trip = trip)
         }
 
@@ -145,13 +170,15 @@ private fun GreetingHeader() {
 
 @Composable
 // Arranges the four high-level travel counters into a compact grid.
-private fun TravelSummaryOverview(summary: TravelSummary) {
+private fun TravelSummaryOverview(uiState: HomeUiState, onPeriodChange: (String) -> Unit) {
+    val summary = uiState.travelSummary
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = "Travel stats",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
+        PeriodFilters(uiState.years, uiState.datePrefix, onPeriodChange)
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -258,17 +285,25 @@ private fun MostVisitedSection(countries: List<String>, places: List<String>) {
             }
 
             Text(
-                text = "Countries: ${countries.joinToString(", ")}",
+                text = "Countries: ${countries.joinToString(", ").ifEmpty { "—" }}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
-                text = "Top places: ${places.joinToString(", ")}",
+                text = "Top places: ${places.joinToString(", ").ifEmpty { "—" }}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
         }
     }
+}
+
+private val journeyMonth = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
+
+private fun journeyDate(date: String): String = try {
+    LocalDate.parse(date).format(journeyMonth)
+} catch (_: DateTimeParseException) {
+    date
 }
 
 @Composable
@@ -291,6 +326,9 @@ private fun TripCard(trip: Trip) {
             ) {
                 Text(
                     text = trip.title,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -299,12 +337,13 @@ private fun TripCard(trip: Trip) {
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
                     Text(
-                        trip.date,
+                        journeyDate(trip.date),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
 
+            val location = listOf(trip.location, trip.country).filter { it.isNotBlank() }.joinToString(", ")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.LocationOn,
@@ -314,7 +353,7 @@ private fun TripCard(trip: Trip) {
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${trip.location}, ${trip.country}",
+                    text = location.ifEmpty { "—" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.secondary,
                 )
@@ -322,6 +361,8 @@ private fun TripCard(trip: Trip) {
 
             Text(
                 text = trip.notesSummary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -359,6 +400,8 @@ private fun TripCard(trip: Trip) {
 private fun HomeScreenPreview() {
     TravelJournalTheme {
         HomeScreen(
+            onPeriodChange = {},
+            onViewAll = {},
             uiState = HomeUiState(
                 travelSummary = TravelSummary(
                     totalTrips = 1,

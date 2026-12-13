@@ -18,6 +18,15 @@
 | 12-12-2026 | apply reliability fixes directly to `JournalViewModel` | apply the required improvements that you have identified | relaxed `restoredSelectedDate()` against stale initial dates, and marked saved/updated entities unsynced (`synced = false`) | handling fetch failures clears `isSyncing` with an error message, restoring non-blank dates avoids dropping Room-only dates, and marking edits/inserts as unsynced tracks pending remote pushes |
 | | | | | |
 
+### Silvia:
+| What you were trying to do | What you prompted (short) | What the model produced | What you accepted or rejected, and WHY |
+|---|---|---|---|
+| diagnose a recurring `jlink.exe does not exist` build failure | still getting `jlink.exe does not exist` in Android Studio. why is Gradle picking up the JRE from the VS Code Java extension? | identified the Java extension runtimes in both error paths and ran Gradle with Android Studio's bundled JDK | used the bundled JDK for local builds because it contained `jlink.exe` and the debug build passed without changing the project's Java version |
+| prevent attachment loss when editing a journal entry | `toDomain()` already maps `mediaUris`. where does the edit flow lose them if I only change the title? | found that `loadEntriesForDate()` skipped `mediaUris` when copying fields manually and moved the conversion into `EntriesRepoImpl` | reused `toDomain()` for both Journal and WorkManager so they read the same fields, and carried the original URIs through the editor on save |
+| avoid overwriting local edits during a Firebase fetch | what happens if I edit a note after `getUnsyncedIds()` returns but before the Firebase batch is inserted? | identified the gap between the two operations and compared checking IDs in Kotlin with handling duplicate keys in Room | chose `OnConflictStrategy.IGNORE` for downloads because Room checks the key at insert time. A Room test confirmed that fetching the same ID again preserves the pending edit |
+| keep Journal results consistent when filters change | when I switch months, what stops the previous Room flow from updating the list? is `combine` alone enough? | combined the two filters and used `collectLatest` to cancel collection of the previous query when either filter changes | kept a separate flow for the dropdown options so selecting a location doesn't remove the other locations from the menu |
+| decide how much of the Home summary to compute in SQL | Home shows only three recent entries but needs totals for the whole period. what do we gain by moving the counts to SQL? | compared SQL aggregation with calculating the summary in `HomeViewModel` from the same Room query used by Journal | kept filtering and sorting in SQL and calculated the totals in Kotlin to avoid separate queries for each counter. The trade-off is that `All time` loads every entry |
+
 ## Prompts worth remembering
 
 

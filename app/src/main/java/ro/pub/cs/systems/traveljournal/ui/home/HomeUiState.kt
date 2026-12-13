@@ -7,4 +7,6 @@ import ro.pub.cs.systems.traveljournal.model.TravelSummary
 // Wraps the Home feature's data in one value that can flow from ViewModel to UI.
 data class HomeUiState(
     val travelSummary: TravelSummary,
+    val years: List<String> = emptyList(),
+    val datePrefix: String = "",
 )

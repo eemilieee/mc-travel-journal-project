@@ -5,6 +5,7 @@ package ro.pub.cs.systems.traveljournal.ui.journal
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -16,6 +17,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import ro.pub.cs.systems.traveljournal.ui.MockRepo
+import ro.pub.cs.systems.traveljournal.model.JournalEntry
 import ro.pub.cs.systems.traveljournal.network.JournalRepository
 import java.util.UUID
 
@@ -34,16 +37,12 @@ class JournalViewModelTest {
         Dispatchers.resetMain()
     }
     @Test
-    fun `initial state selects the earliest prototype date`() {
+    fun `initial state shows the complete journal newest first`() {
         val state = createViewModel().uiState.value
 
-        assertEquals(
-            listOf("2024-08-20", "2025-06-10", "2025-10-15"),
-            state.availableDates,
-        )
-        assertEquals("2024-08-20", state.selectedDate)
-        assertEquals(1, state.entriesForSelectedDate.size)
-        assertEquals("Oia sunset", state.entriesForSelectedDate.single().title)
+        assertEquals(listOf("2025", "2024"), state.years)
+        assertNull(state.selectedDate)
+        assertEquals(listOf("2", "1", "3", "4"), state.entries.map { it.id })
         assertNull(state.editor)
     }
 
@@ -55,8 +54,34 @@ class JournalViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals("2025-10-15", state.selectedDate)
-        assertEquals(2, state.entriesForSelectedDate.size)
-        assertTrue(state.entriesForSelectedDate.all { it.date == "2025-10-15" })
+        assertEquals(2, state.entries.size)
+        assertTrue(state.entries.all { it.date == "2025-10-15" })
+    }
+
+    @Test
+    fun `deleting the last entry on a selected day leaves that day empty`() {
+        val viewModel = createViewModel()
+        viewModel.onAction(JournalAction.SelectDate("2025-06-10"))
+        viewModel.onAction(JournalAction.DeleteSelectedEntries(listOf("3")))
+
+        val state = viewModel.uiState.value
+        assertEquals("2025-06-10", state.selectedDate)
+        assertTrue(state.entries.isEmpty())
+        viewModel.onAction(JournalAction.SelectDate(""))
+        assertEquals(3, viewModel.uiState.value.entries.size)
+    }
+
+    @Test
+    fun `month and location filters work together`() {
+        val viewModel = createViewModel()
+        viewModel.onAction(JournalAction.SelectDate("2025-10"))
+        viewModel.onAction(JournalAction.SelectLocation("Rome, Italy"))
+        assertTrue(viewModel.uiState.value.entries.isEmpty())
+
+        viewModel.onAction(JournalAction.SelectDate("2025"))
+        assertEquals("Colosseum tour", viewModel.uiState.value.entries.single().title)
+        viewModel.onAction(JournalAction.SelectLocation(""))
+        assertEquals(3, viewModel.uiState.value.entries.size)
     }
 
     @Test
@@ -95,7 +120,7 @@ class JournalViewModelTest {
     }
 
     @Test
-    fun `save valid entry closes editor and selects the new date`() {
+    fun `saving an entry keeps the full history visible`() {
         val viewModel = createViewModel()
         viewModel.onAction(JournalAction.OpenEditor)
         viewModel.onAction(JournalAction.ChangeEditorDate("2026-12-05"))
@@ -107,10 +132,11 @@ class JournalViewModelTest {
         viewModel.onAction(JournalAction.SaveEntry)
 
         val state = viewModel.uiState.value
-        val entry = state.entriesForSelectedDate.single()
+        val entry = state.entries.first()
         assertNull(state.editor)
-        assertEquals("2026-12-05", state.selectedDate)
-        assertTrue("2026-12-05" in state.availableDates)
+        assertNull(state.selectedDate)
+        assertEquals("2026-12-05", entry.date)
+        assertTrue("2026" in state.years)
         assertEquals("Christmas market", entry.title)
         assertEquals("Evening visit", entry.content)
         assertEquals("Bucharest, Romania", entry.location)
@@ -152,7 +178,7 @@ class JournalViewModelTest {
             ),
         )
 
-        val state = JournalViewModel(savedStateHandle, JournalRepository()).uiState.value
+        val state = createViewModel(savedStateHandle).uiState.value
         val editor = state.editor
         assertEquals("2025-06-10", state.selectedDate)
         assertNotNull(editor)
@@ -164,5 +190,13 @@ class JournalViewModelTest {
         assertFalse(editor?.titleError != null)
     }
 
-    private fun createViewModel(): JournalViewModel = JournalViewModel(SavedStateHandle(), JournalRepository())
+    private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): JournalViewModel =
+        JournalViewModel(savedStateHandle, JournalRepository(), MockRepo(MutableStateFlow(sampleEntries())))
+
+    private fun sampleEntries(): List<JournalEntry> = listOf(
+        JournalEntry("1", "2025-10-15", "Visiting Kinkaku-ji", "The Golden Pavilion looked stunning in the morning light. Lots of tourists but totally worth it.", "Kyoto, Japan", "09:30"),
+        JournalEntry("2", "2025-10-15", "Arashiyama Bamboo Grove", "Walked through the towering bamboo stalks. Peaceful morning stroll.", "Kyoto, Japan", "15:15"),
+        JournalEntry("3", "2025-06-10", "Colosseum tour", "Stepping back in time to ancient Rome. The scale is breathtaking.", "Rome, Italy", "10:00"),
+        JournalEntry("4", "2024-08-20", "Oia sunset", "Watched the world-famous Santorini sunset from the castle ruins.", "Santorini, Greece", "19:45"),
+    )
 }
